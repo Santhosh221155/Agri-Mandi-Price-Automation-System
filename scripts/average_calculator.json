@@ -1,0 +1,43 @@
+const groups = $input.all()[0].json.districtGroups;
+
+const vegList = [
+  "Tomato","Onion","Potato","Brinjal","Cabbage","Carrot",
+  "Beans","Beetroot","Green Chilli","Bhindi","Drumstick",
+  "Garlic","Ginger","Cucumber","Chow Chow"
+];
+
+function matchVeg(name) {
+  name = name.toLowerCase();
+  return vegList.find(v => name.includes(v.toLowerCase()));
+}
+
+const districtsAvg = {};
+
+for (const dist in groups) {
+  const records = groups[dist];
+  const stats = {};
+
+  for (const r of records) {
+    const veg = matchVeg((r.Commodity || r.commodity || "").trim());
+    if (!veg) continue;
+
+    const modal = parseFloat(r.Modal_Price || r.modal_price || 0);
+    if (!modal) continue;
+
+    const priceKg = modal / 100;
+
+    if (!stats[veg]) stats[veg] = { sum: 0, count: 0 };
+    stats[veg].sum += priceKg;
+    stats[veg].count += 1;
+  }
+
+  const avg = {};
+  for (const veg in stats) {
+    avg[veg] = +(stats[veg].sum / stats[veg].count).toFixed(2);
+  }
+
+  districtsAvg[dist] = avg;
+}
+
+// Output must be in this format:
+return [{ json: { districtsAvg } }];

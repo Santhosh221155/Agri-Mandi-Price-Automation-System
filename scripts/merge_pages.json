@@ -1,0 +1,8 @@
+let all = [];
+
+for (const input of $input.all()) {
+  const recs = input.json.records || [];
+  all.push(...recs);
+}
+
+return [{ json: { allRecords: all } }];

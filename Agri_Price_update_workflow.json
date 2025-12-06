@@ -1,0 +1,217 @@
+{
+  "name": "Agri Price update workflow",
+  "nodes": [
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "triggerAtHour": 7
+            }
+          ]
+        }
+      },
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        -240,
+        0
+      ],
+      "id": "f1c6cc7d-e24d-4d31-b91f-db617aa5db4f",
+      "name": "Schedule Trigger"
+    },
+    {
+      "parameters": {
+        "url": "https://api.data.gov.in/resource/9ef84268-d588-465a-a308-a864a43d0070?api-key=579b464db66ec23bdd0000018a57828bb01e4f2753080c4c094b57b7&format=json&limit=2000&filters[state]=Tamil%20Nadu",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        -20,
+        0
+      ],
+      "id": "fc54a72f-4263-4b18-badd-a1a452627a6c",
+      "name": "HTTP Request"
+    },
+    {
+      "parameters": {
+        "jsCode": "let all = [];\n\nfor (const input of $input.all()) {\n  const recs = input.json.records || [];\n  all.push(...recs);\n}\n\nreturn [{ json: { allRecords: all } }];\n"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        160,
+        0
+      ],
+      "id": "204a4905-964f-4c95-911c-97ba5a8a3825",
+      "name": "Merge the pages"
+    },
+    {
+      "parameters": {
+        "jsCode": "const records = $input.all()[0].json.allRecords;\n\nconst districtGroups = {};\n\nfor (const r of records) {\n  const dist = (r.district || r.District || \"\").trim();\n  if (!dist) continue;\n\n  if (!districtGroups[dist]) districtGroups[dist] = [];\n  districtGroups[dist].push(r);\n}\n\nreturn [{ json: { districtGroups } }];\n"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        400,
+        0
+      ],
+      "id": "aa88fce3-385a-4c64-8d8d-372f6e771a73",
+      "name": "Group by district"
+    },
+    {
+      "parameters": {
+        "jsCode": "const groups = $input.all()[0].json.districtGroups;\n\nconst vegList = [\n  \"Tomato\",\"Onion\",\"Potato\",\"Brinjal\",\"Cabbage\",\"Carrot\",\n  \"Beans\",\"Beetroot\",\"Green Chilli\",\"Bhindi\",\"Drumstick\",\n  \"Garlic\",\"Ginger\",\"Cucumber\",\"Chow Chow\"\n];\n\nfunction matchVeg(name) {\n  name = name.toLowerCase();\n  return vegList.find(v => name.includes(v.toLowerCase()));\n}\n\nconst districtsAvg = {};\n\nfor (const dist in groups) {\n  const records = groups[dist];\n  const stats = {};\n\n  for (const r of records) {\n    const veg = matchVeg((r.Commodity || r.commodity || \"\").trim());\n    if (!veg) continue;\n\n    const modal = parseFloat(r.Modal_Price || r.modal_price || 0);\n    if (!modal) continue;\n\n    const priceKg = modal / 100;\n\n    if (!stats[veg]) stats[veg] = { sum: 0, count: 0 };\n    stats[veg].sum += priceKg;\n    stats[veg].count += 1;\n  }\n\n  const avg = {};\n  for (const veg in stats) {\n    avg[veg] = +(stats[veg].sum / stats[veg].count).toFixed(2);\n  }\n\n  districtsAvg[dist] = avg;\n}\n\n// Output must be in this format:\nreturn [{ json: { districtsAvg } }];\n"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        620,
+        0
+      ],
+      "id": "de4c7b76-7180-4176-896f-0d179c56425a",
+      "name": "Average calculator"
+    },
+    {
+      "parameters": {
+        "jsCode": "// Get districtsAvg safely\nconst input = $input.all()[0];\nif (!input || !input.json || !input.json.districtsAvg) {\n  return [{ json: { error: \"districtsAvg missing\" } }];\n}\n\nconst districtsAvg = input.json.districtsAvg;\n\n// Tamil mapping\nconst tamilMap = {\n  \"Tomato\":\"தக்காளி\",\n  \"Onion\":\"வெங்காயம்\",\n  \"Potato\":\"உருளைக்கிழங்கு\",\n  \"Brinjal\":\"கத்திரிக்காய்\",\n  \"Cabbage\":\"முட்டைக்கோஸ்\",\n  \"Carrot\":\"காரட்\",\n  \"Beans\":\"பீன்ஸ்\",\n  \"Beetroot\":\"பீட்ரூட்\",\n  \"Green Chilli\":\"பச்சைமிளகாய்\",\n  \"Bhindi\":\"வேண்டைக்காய்\",\n  \"Drumstick\":\"முருங்கைக்காய்\",\n  \"Garlic\":\"பூண்டு\",\n  \"Ginger\":\"இஞ்சி\",\n  \"Cucumber\":\"வெள்ளரிக்காய்\",\n  \"Chow Chow\":\"சவ் சவ்\"\n};\n\n// Date\nconst today = new Date();\nconst dd = String(today.getDate()).padStart(2, '0');\nconst mm = String(today.getMonth() + 1).padStart(2, '0');\nconst yyyy = today.getFullYear();\nconst dateStr = `${dd}/${mm}/${yyyy}`;\n\nconst output = [];\n\n// Loop through all districts safely\nfor (const district of Object.keys(districtsAvg)) {\n\n  const vegs = districtsAvg[district];\n\n  // Skip if vegs is NULL, undefined, empty, or not an object\n  if (!vegs || typeof vegs !== \"object\" || Object.keys(vegs).length === 0) {\n    continue;\n  }\n\n  // Start message\n  let msg = `🏞 மாவட்டம்: ${district}\\nசராசரி காய்கறி விலை\\nதேதி: ${dateStr}\\n\\n`;\n\n  // Loop vegetables that actually exist (safe loop)\n  const vegKeys = Object.keys(vegs);\n  \n  for (const veg of vegKeys) {\n    const price = vegs[veg];\n\n    // Skip empty/null prices\n    if (price === null || price === undefined || price === \"\") {\n      continue;\n    }\n\n    const tam = tamilMap[veg] || veg;\n    msg += `${tam.padEnd(16, ' ')} : ₹${price}/கி\\n`;\n  }\n\n  msg += `\\n----------------------------------\\n`;\n  msg += `✔ தரவு: data.gov.in\\n`;\n  msg += `----------------------------------\\n`;\n\n  output.push({\n    json: {\n      district,\n      message: msg\n    }\n  });\n}\n\nreturn output;\n"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        840,
+        0
+      ],
+      "id": "6812e2f7-fdd2-44df-88b6-205d73efaf0e",
+      "name": "Tamil Message builder"
+    },
+    {
+      "parameters": {
+        "chatId": "6258316173",
+        "text": "={{$json[\"message\"]}}",
+        "additionalFields": {}
+      },
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        1280,
+        0
+      ],
+      "id": "ab19bcad-ca9a-4423-b678-1776d80e8242",
+      "name": "Telegram",
+      "webhookId": "c43e7ed4-9486-4674-b61f-a21c05d3dd8b",
+      "credentials": {
+        "telegramApi": {
+          "id": "OZbb7ERxUo9f9CIE",
+          "name": "Telegram account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "amount": 1
+      },
+      "type": "n8n-nodes-base.wait",
+      "typeVersion": 1.1,
+      "position": [
+        1060,
+        0
+      ],
+      "id": "c286e8c5-8c3e-49aa-b884-1173d2512ed0",
+      "name": "Wait",
+      "webhookId": "b23f9b5b-533a-4dd5-9dd0-9447aa0193b3"
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "Schedule Trigger": {
+      "main": [
+        [
+          {
+            "node": "HTTP Request",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "HTTP Request": {
+      "main": [
+        [
+          {
+            "node": "Merge the pages",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Merge the pages": {
+      "main": [
+        [
+          {
+            "node": "Group by district",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Group by district": {
+      "main": [
+        [
+          {
+            "node": "Average calculator",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Average calculator": {
+      "main": [
+        [
+          {
+            "node": "Tamil Message builder",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Tamil Message builder": {
+      "main": [
+        [
+          {
+            "node": "Wait",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Wait": {
+      "main": [
+        [
+          {
+            "node": "Telegram",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": true,
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "versionId": "2e091d3d-bf66-40aa-8efc-1a1701728a46",
+  "meta": {
+    "templateCredsSetupCompleted": true,
+    "instanceId": "bbfd2bf5dde3002f91a94af30570da51776b4145c6ad9b387189f0b1cee7fee3"
+  },
+  "id": "QEbwJURRAI62D7rl",
+  "tags": []
+}

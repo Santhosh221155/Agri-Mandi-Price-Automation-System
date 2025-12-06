@@ -1,0 +1,13 @@
+const records = $input.all()[0].json.allRecords;
+
+const districtGroups = {};
+
+for (const r of records) {
+  const dist = (r.district || r.District || "").trim();
+  if (!dist) continue;
+
+  if (!districtGroups[dist]) districtGroups[dist] = [];
+  districtGroups[dist].push(r);
+}
+
+return [{ json: { districtGroups } }];

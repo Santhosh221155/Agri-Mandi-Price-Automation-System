@@ -1,0 +1,77 @@
+// Get districtsAvg safely
+const input = $input.all()[0];
+if (!input || !input.json || !input.json.districtsAvg) {
+  return [{ json: { error: "districtsAvg missing" } }];
+}
+
+const districtsAvg = input.json.districtsAvg;
+
+// Tamil mapping
+const tamilMap = {
+  "Tomato":"தக்காளி",
+  "Onion":"வெங்காயம்",
+  "Potato":"உருளைக்கிழங்கு",
+  "Brinjal":"கத்திரிக்காய்",
+  "Cabbage":"முட்டைக்கோஸ்",
+  "Carrot":"காரட்",
+  "Beans":"பீன்ஸ்",
+  "Beetroot":"பீட்ரூட்",
+  "Green Chilli":"பச்சைமிளகாய்",
+  "Bhindi":"வேண்டைக்காய்",
+  "Drumstick":"முருங்கைக்காய்",
+  "Garlic":"பூண்டு",
+  "Ginger":"இஞ்சி",
+  "Cucumber":"வெள்ளரிக்காய்",
+  "Chow Chow":"சவ் சவ்"
+};
+
+// Date
+const today = new Date();
+const dd = String(today.getDate()).padStart(2, '0');
+const mm = String(today.getMonth() + 1).padStart(2, '0');
+const yyyy = today.getFullYear();
+const dateStr = `${dd}/${mm}/${yyyy}`;
+
+const output = [];
+
+// Loop through all districts safely
+for (const district of Object.keys(districtsAvg)) {
+
+  const vegs = districtsAvg[district];
+
+  // Skip if vegs is NULL, undefined, empty, or not an object
+  if (!vegs || typeof vegs !== "object" || Object.keys(vegs).length === 0) {
+    continue;
+  }
+
+  // Start message
+  let msg = `🏞 மாவட்டம்: ${district}\nசராசரி காய்கறி விலை\nதேதி: ${dateStr}\n\n`;
+
+  // Loop vegetables that actually exist (safe loop)
+  const vegKeys = Object.keys(vegs);
+  
+  for (const veg of vegKeys) {
+    const price = vegs[veg];
+
+    // Skip empty/null prices
+    if (price === null || price === undefined || price === "") {
+      continue;
+    }
+
+    const tam = tamilMap[veg] || veg;
+    msg += `${tam.padEnd(16, ' ')} : ₹${price}/கி\n`;
+  }
+
+  msg += `\n----------------------------------\n`;
+  msg += `✔ தரவு: data.gov.in\n`;
+  msg += `----------------------------------\n`;
+
+  output.push({
+    json: {
+      district,
+      message: msg
+    }
+  });
+}
+
+return output;
